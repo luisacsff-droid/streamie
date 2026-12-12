@@ -976,6 +976,12 @@
   // Al volver de Mercado Pago: el aviso puede tardar unos segundos, así que se revisa unas veces.
   async function checkReturnFromPayment() {
     const params = new URLSearchParams(location.search);
+    // Viene de "Quiero Pro" en la página principal: abre el pago directo.
+    if (params.has('pro')) {
+      history.replaceState(null, '', location.pathname);
+      if (me.plan !== 'pro' && me.features.billing) openPay();
+      return;
+    }
     if (params.get('pago') !== 'ok') return;
     history.replaceState(null, '', location.pathname);
     if (me.plan === 'pro' && !me.subscription?.proUntil) return toast('¡Listo! Ya tienes Pro.');
