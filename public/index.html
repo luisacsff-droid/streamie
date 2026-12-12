@@ -43,6 +43,7 @@
     }
     .plan ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
     .plan li + li { margin-top: 4px; }
+    .want-pro { width: 100%; margin-top: 14px; }
     /* Mafy sostiene la tarjeta de registro: la tarjeta tapa su letrero y sus manos quedan encima.
        Las medidas salen de la imagen original (1086×1448): el letrero va de x=283 a x=855 y su borde
        superior está en y=1030. --u = cuántos píxeles de pantalla vale un píxel de la imagen. */
@@ -120,7 +121,7 @@
             <li>Sonido propio para 5 regalos y 5 stickers</li>
             <li>Lectura del chat con la voz de tu navegador</li>
             <li>Canciones de YouTube pedidas por nombre: cola de 5, con tu aprobación</li>
-            <li>10 horas de LIVE a la semana</li>
+            <li>20 horas de LIVE a la semana</li>
           </ul>
         </div>
         <div class="plan pro">
@@ -134,6 +135,7 @@
             <li>Canciones de YouTube pedidas por nombre: cola de 50</li>
             <li>Sin marca de Mafy en los overlays</li>
           </ul>
+          <button class="primary want-pro" id="wantPro" type="button" hidden>Quiero Pro</button>
         </div>
       </div>
     </section>
@@ -181,6 +183,7 @@
       } else {
         price.textContent = `$${p.normal} MXN al mes`;
       }
+      document.getElementById('wantPro').hidden = !p.enabled;
     }).catch(() => {});
     const form = document.getElementById('auth');
     const submit = document.getElementById('submit');
@@ -188,10 +191,19 @@
 
     fetch('/api/me').then((r) => { if (r.ok) location.href = '/app'; });
 
+    // "Quiero Pro": crea la cuenta (o entra) y abre el pago al llegar al panel.
+    let wantPro = false;
+    document.getElementById('wantPro').addEventListener('click', () => {
+      wantPro = true;
+      if (mode === 'register') submit.textContent = 'Crear cuenta y pasar a Pro';
+      document.querySelector('.card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      form.email.focus({ preventScroll: true });
+    });
+
     document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
       mode = b.dataset.mode;
       document.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-selected', x === b));
-      submit.textContent = mode === 'register' ? 'Crear cuenta gratis' : 'Entrar';
+      submit.textContent = mode === 'register' ? (wantPro ? 'Crear cuenta y pasar a Pro' : 'Crear cuenta gratis') : 'Entrar';
       form.password.autocomplete = mode === 'register' ? 'new-password' : 'current-password';
       error.textContent = '';
     }));
@@ -208,7 +220,7 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'No se pudo continuar.');
-        location.href = '/app';
+        location.href = wantPro ? '/app?pro=1' : '/app';
       } catch (err) {
         error.textContent = err.message;
       } finally {
