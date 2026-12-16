@@ -223,3 +223,9 @@
 .pay-price { font: 800 22px var(--display); color: var(--spark); }
 .pay-price s { color: var(--muted); font-size: 16px; margin-right: 6px; }
 .sub-body p { margin: 0 0 8px; }
+
+.pay-options { display: grid; gap: 8px; margin: 4px 0 12px; }
+.pay-option { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
+.pay-option:has(input:checked) { border-color: var(--spark); background: var(--panel-2); }
+.pay-option input { width: auto; flex: none; margin: 3px 0 0; accent-color: var(--spark); }
+.pay-option > span { display: grid; gap: 2px; }

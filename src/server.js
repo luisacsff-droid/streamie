@@ -99,7 +99,7 @@ async function me(user) {
     live: live.publicStatus(user.id),
     isAdmin: config.adminEmails.includes(user.email),
     pricing: { ...(await billing.pricing()), isFounder: user.founder },
-    subscription: { has: Boolean(user.mpSub) && user.plan === 'pro', proUntil: user.proUntil },
+    subscription: { has: user.plan === 'pro' && Boolean(user.mpSub || user.proUntil), proUntil: user.proUntil },
     appName: config.appName,
   };
 }
@@ -355,7 +355,10 @@ app.post(
   wrap(async (req, res) => {
     if (!billing.enabled()) throw new HttpError(400, 'Los pagos aún no están configurados.');
     try {
-      res.json({ url: await billing.checkoutUrl(req.user, req.body.payerEmail) });
+      const url = req.body.mode === 'once'
+        ? await billing.oneMonthUrl(req.user)
+        : await billing.checkoutUrl(req.user, req.body.payerEmail);
+      res.json({ url });
     } catch (err) {
       throw new HttpError(400, err.message);
     }
@@ -368,7 +371,7 @@ app.post(
   wrap(async (req, res) => {
     if (!billing.enabled()) throw new HttpError(400, 'Los pagos aún no están configurados.');
     try {
-      const st = await billing.sync(req.user);
+      const st = await billing.sync(req.user, req.body.paymentId);
       pipeline.pushConfig(req.user.id);
       res.json(st);
     } catch (err) {

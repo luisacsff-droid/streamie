@@ -35,9 +35,13 @@ async function mp(method, path, body) {
 
 function friendlyError(msg) {
   const m = String(msg).toLowerCase();
-  if (m.includes('payer') && m.includes('email')) return 'Revisa el correo de tu cuenta de Mercado Pago.';
+  if (m.includes('invalid') && m.includes('token')) return 'La llave de Mercado Pago no es válida. Revisa MP_ACCESS_TOKEN en Render.';
+  if (m.includes('unauthorized') || m.includes('invalid access')) return 'La llave de Mercado Pago no es válida. Revisa MP_ACCESS_TOKEN en Render.';
+  if (m.includes('same') || m.includes('yourself') || m.includes('collector')) return 'No puedes pagarte a ti mismo: usa un correo distinto al de la cuenta que recibe los pagos.';
+  if (m.includes('payer') && m.includes('email')) return 'Ese correo no sirve para la suscripción automática: usa “Pagar 1 mes”.';
   if (m.includes('both') && m.includes('test')) return 'En modo de prueba, el pagador también debe ser un usuario de prueba de Mercado Pago.';
-  return 'Mercado Pago no respondió bien. Intenta de nuevo en un momento.';
+  // Se muestra el motivo real para poder diagnosticarlo.
+  return `Mercado Pago no aceptó el pago${msg ? ` (${String(msg).slice(0, 120)})` : ''}. Intenta con “Pagar 1 mes”.`;
 }
 
 // Precios para mostrar y cuántos lugares de fundador quedan.
@@ -82,9 +86,65 @@ async function checkoutUrl(user, payerEmail) {
 }
 
 const parseRef = (ref) => {
-  const m = String(ref || '').match(/^u(\d+):(founder|normal)$/);
-  return m ? { userId: Number(m[1]), tier: m[2] } : null;
+  const m = String(ref || '').match(/^u(\d+):(founder|normal)(:once)?$/);
+  return m ? { userId: Number(m[1]), tier: m[2], once: Boolean(m[3]) } : null;
 };
+
+const PASS_DAYS = 30;
+
+// Pago único de 30 días con Checkout Pro: tarjeta (sin cuenta de Mercado Pago), OXXO, SPEI o saldo.
+async function oneMonthUrl(user) {
+  const p = await pricing();
+  const founder = user.founder || p.founderLeft > 0;
+  const amount = founder ? config.founderPriceMxn : config.proPriceMxn;
+  const pref = await mp('POST', '/checkout/preferences', {
+    items: [
+      {
+        id: 'mafy-pro-30d',
+        title: `${config.appName} Pro · ${PASS_DAYS} días${founder ? ' (precio de fundador)' : ''}`,
+        quantity: 1,
+        unit_price: amount,
+        currency_id: 'MXN',
+      },
+    ],
+    payer: { email: user.email },
+    external_reference: `u${user.id}:${founder ? 'founder' : 'normal'}:once`,
+    back_urls: {
+      success: `${config.baseUrl}/app?pago=ok`,
+      pending: `${config.baseUrl}/app?pago=pendiente`,
+      failure: `${config.baseUrl}/app?pago=error`,
+    },
+    auto_return: 'approved',
+    notification_url: `${config.baseUrl}/api/billing/webhook?source=mafy`,
+    statement_descriptor: 'MAFYLIVE',
+    payment_methods: { installments: 1 },
+  });
+  if (!pref.init_point) throw new Error('Mercado Pago no devolvió la página de pago.');
+  return pref.init_point;
+}
+
+// Aplica un pago único aprobado: suma 30 días de Pro (desde hoy o desde donde ya llegaba).
+async function applyPayment(pay) {
+  const ref = parseRef(pay.external_reference);
+  if (!ref || !ref.once) return undefined;
+  if (pay.status !== 'approved') return undefined;
+  const min = Math.min(config.founderPriceMxn, config.proPriceMxn);
+  if (pay.currency_id !== 'MXN' || !(Number(pay.transaction_amount) >= min)) {
+    console.warn('[billing] pago con monto inesperado', pay.id, pay.transaction_amount);
+    return undefined;
+  }
+  const user = await db.getUser(ref.userId);
+  if (!user) return undefined;
+  if (!(await db.claimPayment(pay.id, user.id))) return user.id; // ya aplicado
+  const from = Math.max(Date.now(), future(user.proUntil) || 0);
+  // Si ya tiene una suscripción automática activa, no se le quita.
+  const keepSub = user.plan === 'pro' && !user.proUntil && user.mpSub;
+  if (!keepSub) {
+    await db.setSubscription(user.id, { plan: 'pro', mpSub: user.mpSub, proUntil: from + PASS_DAYS * 24 * 3600_000 });
+  }
+  if (ref.tier === 'founder') await db.setFounder(user.id);
+  return user.id;
+}
 const future = (t) => (Number.isFinite(t) && t > Date.now() ? t : null);
 
 // Fin del periodo ya pagado de una suscripción (para conservar Pro tras cancelar).
@@ -118,9 +178,12 @@ async function apply(pre, { knownNext } = {}) {
   if (pre.status === 'cancelled' || pre.status === 'paused') {
     // Un aviso viejo de otra suscripción no debe quitarle Pro a quien ya tiene una nueva.
     if (user.mpSub && user.mpSub !== pre.id) return undefined;
+    // Una suscripción que nunca cobró (pago abandonado) no cambia nada: el Pro pudo venir de un pago único.
+    if (!pre.summarized?.last_charged_date && !knownNext) return undefined;
     // Para saber si ya pagaba, se lee el plan guardado (sin contar los correos con Pro gratis).
     const wasPaying = (await db.getStoredPlan(user.id)) === 'pro';
-    const until = wasPaying ? paidUntil(pre, knownNext) : null;
+    const paid = wasPaying ? paidUntil(pre, knownNext) : null;
+    const until = Math.max(paid || 0, future(user.proUntil) || 0) || null;
     await db.setSubscription(user.id, { plan: until ? 'pro' : 'free', mpSub: pre.id, proUntil: until });
     return user.id;
   }
@@ -134,6 +197,9 @@ async function handleNotification(query, body) {
   if (!/^[\w-]{1,64}$/.test(id)) return undefined;
   if (type === 'subscription_preapproval' || type === 'preapproval') {
     return apply(await mp('GET', `/preapproval/${id}`));
+  }
+  if (type === 'payment') {
+    return applyPayment(await mp('GET', `/v1/payments/${id}`));
   }
   if (type === 'subscription_authorized_payment' || type === 'authorized_payment') {
     const payment = await mp('GET', `/authorized_payments/${id}`);
@@ -165,7 +231,14 @@ function verify(headers, query) {
 }
 
 // Revisa la suscripción guardada (al volver de pagar o al abrir "Mi suscripción").
-async function sync(user) {
+async function sync(user, paymentId) {
+  if (paymentId && /^\d{1,24}$/.test(String(paymentId))) {
+    const pay = await mp('GET', `/v1/payments/${paymentId}`);
+    // Solo se aplica si el pago es de esta misma cuenta.
+    if (parseRef(pay.external_reference)?.userId === user.id) await applyPayment(pay);
+    const fresh = await db.getUser(user.id);
+    return { ...status(fresh, null), payment: pay.status };
+  }
   if (!user.mpSub) return status(user, null);
   const pre = await mp('GET', `/preapproval/${user.mpSub}`);
   await apply(pre);
@@ -193,4 +266,4 @@ async function cancel(user) {
   return status(await db.getUser(user.id), { ...after, status: 'cancelled' });
 }
 
-module.exports = { enabled, pricing, checkoutUrl, handleNotification, verify, sync, cancel, _apply: apply };
+module.exports = { enabled, pricing, checkoutUrl, oneMonthUrl, _applyPayment: applyPayment, handleNotification, verify, sync, cancel, _apply: apply };

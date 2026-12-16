@@ -82,6 +82,12 @@ const SCHEMA = [
     diamonds   INTEGER NOT NULL DEFAULT 0,
     updated_at BIGINT NOT NULL
   )`,
+  // Pagos únicos de Mercado Pago ya aplicados (evita sumar dos veces el mismo pago).
+  `CREATE TABLE IF NOT EXISTS mp_payments (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    created_at BIGINT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS live_usage (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     month   TEXT NOT NULL,
@@ -173,6 +179,13 @@ module.exports = {
   setSubscription: (id, { plan, mpSub, proUntil }) =>
     q('UPDATE users SET plan = $1, mp_sub = $2, pro_until = $3 WHERE id = $4', [plan, mpSub, proUntil, id]),
   getStoredPlan: async (id) => (await one('SELECT plan FROM users WHERE id = $1', [id]))?.plan,
+  // Registra un pago único; devuelve false si ya se había aplicado.
+  claimPayment: async (paymentId, userId) => {
+    const id = String(paymentId);
+    if (await one('SELECT id FROM mp_payments WHERE id = $1', [id])) return false;
+    const r = await q('INSERT INTO mp_payments (id, user_id, created_at) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING RETURNING id', [id, userId, Date.now()]);
+    return r.rows.length > 0;
+  },
   setMpSub: (id, mpSub) => q('UPDATE users SET mp_sub = $1 WHERE id = $2', [mpSub, id]),
   setFounder: (id) => q('UPDATE users SET founder = true WHERE id = $1', [id]),
   countFounders: async () => Number((await one('SELECT COUNT(*) AS n FROM users WHERE founder = true')).n),

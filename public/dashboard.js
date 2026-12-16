@@ -916,9 +916,20 @@
       ? `<s>$${pr.normal}</s>$${pr.founder} MXN al mes <span class="small muted">· precio de fundador para siempre</span>`
       : `$${pr.normal} MXN al mes`;
     $('payerEmail').value = me.email || '';
+    // Quien ya tiene Pro por un pago único solo puede pagar otro mes (no duplicar con una suscripción).
+    const extending = me.plan === 'pro';
+    document.querySelector('input[name=payMode][value=sub]').closest('label').hidden = extending;
+    document.querySelector('input[name=payMode][value=once]').checked = true;
+    $('payerBox').hidden = true;
+    $('payTitle').textContent = extending ? 'Pagar otro mes de Pro' : 'Pasar a Pro';
     $('subDialog').close();
     $('payDialog').showModal();
   }
+  document.querySelectorAll('input[name=payMode]').forEach((r) =>
+    r.addEventListener('change', () => {
+      $('payerBox').hidden = document.querySelector('input[name=payMode]:checked').value !== 'sub';
+    })
+  );
   $('upgradeBtn').addEventListener('click', openPay);
   $('payForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -926,11 +937,12 @@
     btn.disabled = true;
     btn.textContent = 'Abriendo Mercado Pago…';
     try {
-      location.href = (await post('/billing/checkout', { payerEmail: $('payerEmail').value })).url;
+      const mode = document.querySelector('input[name=payMode]:checked').value;
+      location.href = (await post('/billing/checkout', { mode, payerEmail: $('payerEmail').value })).url;
     } catch (err) {
       toast(err.message, true);
       btn.disabled = false;
-      btn.textContent = 'Ir a Mercado Pago';
+      btn.textContent = 'Ir a pagar';
     }
   });
 
@@ -941,6 +953,9 @@
     if (st.status === 'authorized') {
       body.innerHTML = `<p><b>Activa</b> · $${esc(st.amount)} MXN al mes${st.founder ? ' (precio de fundador)' : ''}</p>` +
         (st.nextPayment ? `<p class="small muted">Próximo cobro: ${esc(fmtDate(st.nextPayment))}</p>` : '');
+    } else if (st.plan === 'pro' && st.proUntil && st.status !== 'cancelled' && st.status !== 'paused') {
+      body.innerHTML = `<p><b>Pro pagado</b> hasta el <b>${esc(fmtDate(st.proUntil))}</b>.</p><p class="small muted">No se renueva solo: antes de esa fecha puedes pagar otro mes y se suma a los días que te quedan.</p>`;
+      $('subRenew').hidden = false;
     } else if (st.plan === 'pro' && st.proUntil) {
       body.innerHTML = `<p><b>Cancelada.</b> Conservas Pro hasta el <b>${esc(fmtDate(st.proUntil))}</b>; después tu cuenta pasa a Free y no se te vuelve a cobrar.</p><p class="small muted">Si quieres seguir en Pro, vuelve a suscribirte a partir de esa fecha para no pagar dos veces el mismo mes.</p>`;
       $('subRenew').hidden = true;
@@ -982,16 +997,24 @@
       if (me.plan !== 'pro' && me.features.billing) openPay();
       return;
     }
-    if (params.get('pago') !== 'ok') return;
+    const pago = params.get('pago');
+    if (!pago) return;
+    const paymentId = params.get('payment_id') || params.get('collection_id') || '';
     history.replaceState(null, '', location.pathname);
-    if (me.plan === 'pro' && !me.subscription?.proUntil) return toast('¡Listo! Ya tienes Pro.');
+    if (pago === 'error') return toast('El pago no se completó. Puedes intentarlo otra vez.', true);
+    if (pago === 'pendiente') {
+      return toast('Listo: paga tu ficha de OXXO o tu transferencia SPEI. Cuando Mercado Pago la confirme, tu Pro se activa solo.');
+    }
     toast('Confirmando tu pago con Mercado Pago…');
     for (let i = 0; i < 6; i++) {
       try {
-        const st = await post('/billing/sync');
-        if (st.status === 'authorized') {
+        const st = await post('/billing/sync', paymentId ? { paymentId } : {});
+        if (st.status === 'authorized' || (st.plan === 'pro' && (!paymentId || st.payment === 'approved'))) {
           await refreshMe(true);
           return toast('¡Listo! Ya tienes Pro.');
+        }
+        if (st.payment === 'pending' || st.payment === 'in_process') {
+          return toast('Tu pago está en proceso. Tu Pro se activa en cuanto Mercado Pago lo confirme.');
         }
       } catch {
         /* se reintenta */

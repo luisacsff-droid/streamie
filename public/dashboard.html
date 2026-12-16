@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Panel · Mafy</title>
   <link rel="icon" type="image/png" href="/img/favicon.png">
-  <link rel="stylesheet" href="/styles.css?v=14">
-  <link rel="stylesheet" href="/dashboard.css?v=14">
+  <link rel="stylesheet" href="/styles.css?v=15">
+  <link rel="stylesheet" href="/dashboard.css?v=15">
 </head>
 <body>
   <header class="top">
@@ -184,13 +184,26 @@
     <form method="dialog" id="payForm">
       <h2 id="payTitle">Pasar a Pro</h2>
       <p id="payPrice" class="pay-price"></p>
-      <p class="small muted">Pagas con Mercado Pago: tarjeta de débito o crédito, o tu saldo de Mercado Pago. Se cobra cada mes y puedes cancelar cuando quieras desde “Mi suscripción”.</p>
-      <label class="label" for="payerEmail">Correo de tu cuenta de Mercado Pago</label>
-      <input id="payerEmail" type="email" autocomplete="email" required>
-      <p class="small muted">Usa el mismo correo con el que vas a pagar en Mercado Pago; si es otro, Mercado Pago rechaza el pago.</p>
+      <div class="pay-options" role="radiogroup" aria-label="Forma de pago">
+        <label class="pay-option">
+          <input type="radio" name="payMode" value="once" checked>
+          <span><b>Pagar 1 mes</b>
+            <span class="small muted">Tarjeta de crédito o débito (sin cuenta de Mercado Pago), efectivo en OXXO o transferencia SPEI. Tienes Pro 30 días; para seguir, vuelves a pagar.</span></span>
+        </label>
+        <label class="pay-option">
+          <input type="radio" name="payMode" value="sub">
+          <span><b>Pago automático cada mes</b>
+            <span class="small muted">Necesitas cuenta de Mercado Pago. Se cobra solo cada mes y cancelas cuando quieras en “Mi suscripción”.</span></span>
+        </label>
+      </div>
+      <div id="payerBox" hidden>
+        <label class="label" for="payerEmail">Correo de tu cuenta de Mercado Pago</label>
+        <input id="payerEmail" type="email" autocomplete="email">
+        <p class="small muted">Debe ser el mismo correo con el que entras a Mercado Pago.</p>
+      </div>
       <div class="modal-actions">
         <button type="button" class="ghost" data-close>Cancelar</button>
-        <button type="submit" class="primary" id="payGo">Ir a Mercado Pago</button>
+        <button type="submit" class="primary" id="payGo">Ir a pagar</button>
       </div>
     </form>
   </dialog>
@@ -200,10 +213,10 @@
     <div id="subBody" class="sub-body"><p class="muted">Revisando con Mercado Pago…</p></div>
     <div class="modal-actions">
       <button type="button" class="ghost danger" id="subCancel" hidden>Cancelar suscripción</button>
-      <button type="button" class="primary" id="subRenew" hidden>Volver a suscribirme</button>
+      <button type="button" class="primary" id="subRenew" hidden>Pagar otro mes</button>
       <button type="button" class="ghost" data-close>Cerrar</button>
     </div>
   </dialog>
-  <script src="/dashboard.js?v=14"></script>
+  <script src="/dashboard.js?v=15"></script>
 </body>
 </html>
