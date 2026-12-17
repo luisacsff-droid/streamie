@@ -14,6 +14,7 @@ const state = require('./state');
 const billing = require('./billing');
 const pipeline = require('./pipeline');
 const songs = require('./modules/songs');
+const top = require('./modules/top');
 const { normalizeSettings } = require('./settings');
 const media = require('./media');
 const { getPlan, PLANS, PREMIUM_VOICES } = require('./plans');
@@ -73,6 +74,8 @@ function overlayUrls(user) {
     player: `${config.baseUrl}/o/player?k=${k}`,
     songs: `${config.baseUrl}/o/songs?k=${k}`,
     visualizer: `${config.baseUrl}/o/visualizer?k=${k}`,
+    topLikes: `${config.baseUrl}/o/top?type=likes&k=${k}`,
+    topGifts: `${config.baseUrl}/o/top?type=gifts&k=${k}`,
   };
 }
 
@@ -247,7 +250,7 @@ app.post(
   auth,
   wrap(async (req, res) => {
     const kind = req.params.kind;
-    if (!['chat', 'gift', 'follow', 'share'].includes(kind)) throw new HttpError(400, 'Tipo inválido.');
+    if (!['chat', 'gift', 'follow', 'share', 'like'].includes(kind)) throw new HttpError(400, 'Tipo inválido.');
     const name = String(req.body.user || '').trim().slice(0, 30) || pick(FAKE_NAMES);
     const event = { kind, simulated: true, user: { uniqueId: name, name, avatar: '' } };
     if (kind === 'chat') {
@@ -264,7 +267,17 @@ app.post(
         count: req.body.giftName ? 1 : 1 + crypto.randomInt(5),
       };
     }
+    if (kind === 'like') event.count = 5 + crypto.randomInt(46);
     await pipeline.handleEvent(req.user.id, event);
+    res.json({ ok: true });
+  })
+);
+
+app.post(
+  '/api/top/reset',
+  auth,
+  wrap(async (req, res) => {
+    top.reset(req.user.id);
     res.json({ ok: true });
   })
 );
@@ -468,6 +481,7 @@ app.get('/terminos', legalPage('terminos.html', 'Términos y condiciones'));
 app.get('/privacidad', legalPage('privacidad.html', 'Aviso de privacidad'));
 
 app.get('/o/visualizer', (req, res) => res.sendFile(path.join(PUBLIC, 'overlay-visualizer.html')));
+app.get('/o/top', (req, res) => res.sendFile(path.join(PUBLIC, 'overlay-top.html')));
 // Código y estilos: el navegador siempre pregunta si hay versión nueva (así una actualización
 // no se mezcla con archivos viejos guardados). Imágenes: se guardan un día.
 app.use(
@@ -498,6 +512,7 @@ hub.onJoin(async (userId, role, ws) => {
   hub.sendTo(ws, pipeline.helloFor(user));
   if (role === 'player' || role === 'songs' || role === 'dashboard') hub.sendTo(ws, songs.snapshot(userId));
   if (role === 'dashboard') hub.sendTo(ws, { type: 'live:status', ...live.publicStatus(userId) });
+  if (role === 'top' || role === 'dashboard') hub.sendTo(ws, top.snapshot(userId));
 });
 
 hub.onMessage((userId, role, msg) => {

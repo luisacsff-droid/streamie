@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Panel · Mafy</title>
   <link rel="icon" type="image/png" href="/img/favicon.png">
-  <link rel="stylesheet" href="/styles.css?v=15">
-  <link rel="stylesheet" href="/dashboard.css?v=15">
+  <link rel="stylesheet" href="/styles.css?v=16">
+  <link rel="stylesheet" href="/dashboard.css?v=16">
 </head>
 <body>
   <header class="top">
@@ -76,6 +76,32 @@
             <p class="small muted">Muestra qué suena y lo que sigue en la cola.</p>
           </div>
           <div class="copy"><input readonly id="urlSongs" aria-label="Link del overlay de canciones"><button data-copy="urlSongs" class="sm">Copiar</button></div>
+        </div>
+        <div class="overlay-row">
+          <div>
+            <h3>Top tap tap</h3>
+            <p class="small muted">Las 3 personas que más tap tap (me gusta) te han mandado en este LIVE.</p>
+          </div>
+          <div class="copy"><input readonly id="urlTopLikes" aria-label="Link del top de tap tap"><button data-copy="urlTopLikes" class="sm">Copiar</button></div>
+        </div>
+        <div class="overlay-row">
+          <div>
+            <h3>Top donadores</h3>
+            <p class="small muted">Las 3 personas que más monedas te han regalado en este LIVE.</p>
+          </div>
+          <div class="copy"><input readonly id="urlTopGifts" aria-label="Link del top de donadores"><button data-copy="urlTopGifts" class="sm">Copiar</button></div>
+        </div>
+        <div class="top-tools">
+          <div class="top-previews">
+            <iframe id="topLikesPreview" title="Vista previa del top de tap tap" loading="lazy"></iframe>
+            <iframe id="topGiftsPreview" title="Vista previa del top de donadores" loading="lazy"></iframe>
+          </div>
+          <p class="small muted">Los tops empiezan de cero cada vez que le das <b>Conectar</b>. Si se cae la conexión y Mafy se reconecta sola, se conservan.</p>
+          <div class="row-actions">
+            <button data-test="like" class="sm">❤ Probar tap tap</button>
+            <button data-test="gift" class="sm">🎁 Probar regalo</button>
+            <button id="topReset" class="sm ghost">Reiniciar tops</button>
+          </div>
         </div>
         <div class="overlay-row">
           <div>
@@ -217,6 +243,6 @@
       <button type="button" class="ghost" data-close>Cerrar</button>
     </div>
   </dialog>
-  <script src="/dashboard.js?v=15"></script>
+  <script src="/dashboard.js?v=16"></script>
 </body>
 </html>

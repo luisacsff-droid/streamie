@@ -36,6 +36,7 @@ const db = require('./db');
 const hub = require('./hub');
 const state = require('./state');
 const pipeline = require('./pipeline');
+const top = require('./modules/top');
 const { getPlan } = require('./plans');
 
 const WAIT_RETRY_MS = 60_000; // revisar cada minuto si ya empezó el LIVE
@@ -151,6 +152,12 @@ function wire(userId, conn) {
     });
   });
 
+  // Me gusta (tap tap): llegan en grupos; likeCount es cuántos mandó en este grupo.
+  conn.on(WebcastEvent.LIKE, (d) => {
+    if (isRepeatOrOld(userId, d)) return;
+    emit({ kind: 'like', user: toUser(d.user), count: Number(d.likeCount) || 1 });
+  });
+
   conn.on(WebcastEvent.FOLLOW, (d) => emit({ kind: 'follow', user: toUser(d.user) }));
   conn.on(WebcastEvent.SHARE, (d) => emit({ kind: 'share', user: toUser(d.user) }));
 
@@ -255,6 +262,7 @@ async function start(user) {
   if ((await remainingSeconds(user)) <= 0) throw new Error(limitMessage(user));
 
   stop(user.id, '', true);
+  top.reset(user.id); // los tops empiezan de cero en cada LIVE (no al reconectarse solo)
   const l = { username, status: 'connecting', message: '', startedAt: Date.now(), errors: 0, stopping: false };
   lives.set(user.id, l);
 

@@ -281,6 +281,12 @@
     $('urlPlayer').value = me.overlays.player;
     $('urlSongs').value = me.overlays.songs;
     $('urlVisualizer').value = me.overlays.visualizer;
+    $('urlTopLikes').value = me.overlays.topLikes || '';
+    $('urlTopGifts').value = me.overlays.topGifts || '';
+    // Vistas previas en vivo: muestran el top real de este LIVE.
+    const k = encodeURIComponent(me.overlayKey);
+    if (!$('topLikesPreview').src) $('topLikesPreview').src = `/o/top?type=likes&k=${k}`;
+    if (!$('topGiftsPreview').src) $('topGiftsPreview').src = `/o/top?type=gifts&k=${k}`;
     const prev = $('vizPreview');
     if (!prev.src) prev.src = `/o/visualizer?preview=1&k=${encodeURIComponent(me.overlayKey)}`;
     prev.onload = updateVizPreview;
@@ -352,6 +358,9 @@
   });
 
   // ---------- pruebas ----------
+  $('topReset').addEventListener('click', () =>
+    post('/top/reset').then(() => toast('Tops reiniciados.')).catch((e) => toast(e.message, true))
+  );
   document.querySelectorAll('[data-test]').forEach((b) =>
     b.addEventListener('click', () => post('/test/' + b.dataset.test).catch((e) => toast(e.message, true)))
   );

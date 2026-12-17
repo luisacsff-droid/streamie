@@ -1,9 +1,9 @@
 // Canal en tiempo real entre el servidor y los overlays / reproductor / panel.
-// Cada pantalla se conecta a /ws?k=<overlay_key>&role=<alerts|player|songs|dashboard>
+// Cada pantalla se conecta a /ws?k=<overlay_key>&role=<alerts|player|songs|dashboard|visualizer|top>
 const { WebSocketServer } = require('ws');
 const db = require('./db');
 
-const ROLES = new Set(['alerts', 'player', 'songs', 'dashboard', 'visualizer']);
+const ROLES = new Set(['alerts', 'player', 'songs', 'dashboard', 'visualizer', 'top']);
 const clients = new Map(); // userId -> Set<ws>
 let onClientMessage = () => {};
 let onClientJoin = () => {};

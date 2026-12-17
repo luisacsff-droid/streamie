@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Top del LIVE</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Onest:wght@500;600;700&display=swap">
+  <style>
+    html, body { margin: 0; background: transparent; overflow: hidden; }
+    :root { --lime: #b6ff1f; --ink: #f2f7ea; --muted: #98a28a; --gold: #ffd84a; --silver: #d9e1e8; --bronze: #e39a5b; }
+    .card {
+      position: fixed; left: 16px; top: 16px; width: min(340px, calc(100vw - 32px)); box-sizing: border-box;
+      background: rgba(0, 0, 0, .86); border: 2px solid var(--lime); border-radius: 18px; color: var(--ink);
+      font-family: Onest, system-ui, sans-serif; padding: 12px 14px 14px;
+      box-shadow: 0 0 24px rgba(182, 255, 31, .25);
+    }
+    .head { display: flex; align-items: center; gap: 8px; font: 800 20px/1 'Bricolage Grotesque', system-ui, sans-serif; color: var(--lime); margin: 2px 2px 10px; }
+    .head svg { width: 22px; height: 22px; flex: none; }
+    ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    li {
+      display: grid; grid-template-columns: 28px 44px 1fr auto; align-items: center; gap: 10px;
+      padding: 7px 10px 7px 8px; border-radius: 12px; background: rgba(255, 255, 255, .05);
+      transition: background .3s;
+    }
+    li.r1 { background: linear-gradient(90deg, rgba(255, 216, 74, .16), rgba(255, 255, 255, .04)); }
+    .rank { font: 800 22px/1 'Bricolage Grotesque', system-ui, sans-serif; text-align: center; }
+    .r1 .rank { color: var(--gold); } .r2 .rank { color: var(--silver); } .r3 .rank { color: var(--bronze); }
+    .av {
+      width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: #1c2214;
+      display: grid; place-items: center; font: 700 18px Onest, sans-serif; color: var(--lime);
+      border: 2px solid #2a3020; box-sizing: border-box;
+    }
+    .r1 .av { border-color: var(--gold); } .r2 .av { border-color: var(--silver); } .r3 .av { border-color: var(--bronze); }
+    .name { font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .empty .name { color: var(--muted); font-weight: 500; }
+    .n { display: flex; align-items: center; gap: 5px; font-weight: 700; font-size: 16px; color: var(--lime); font-variant-numeric: tabular-nums; }
+    .n svg { width: 16px; height: 16px; }
+    .bump { animation: bump .5s ease; }
+    @keyframes bump { 30% { transform: scale(1.18); } }
+    .new { animation: slide .45s cubic-bezier(.2, 1.2, .4, 1); }
+    @keyframes slide { from { transform: translateX(-16px); opacity: 0; } }
+    .msg { color: var(--muted); font-size: 14px; padding: 4px 2px; }
+    @media (prefers-reduced-motion: reduce) { .bump, .new { animation: none; } }
+  </style>
+</head>
+<body>
+  <div class="card" id="card" aria-live="polite"></div>
+  <script src="/overlay.js?v=12"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const type = params.get('type') === 'gifts' ? 'gifts' : 'likes';
+    const HEART = '<svg viewBox="0 0 24 24" fill="#ff3d6e" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.3 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.3 2.4.7-1.3 2.2-2.4 4.3-2.4 3.7 0 5.8 3.8 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>';
+    const COIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ffc72c"/><circle cx="12" cy="12" r="7" fill="none" stroke="#e59b00" stroke-width="2"/><path d="M10 8h4v8h-4z" fill="#e59b00"/></svg>';
+    const CFG = {
+      likes: { title: params.get('title') || 'Top tap tap', icon: HEART, empty: 'Manda tap tap para salir aquí' },
+      gifts: { title: params.get('title') || 'Top donadores', icon: COIN, empty: 'Manda un regalo para salir aquí' },
+    }[type];
+    const card = document.getElementById('card');
+    const esc = (s) => { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; };
+    const fmt = (n) => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.0', '') + 'M'
+      : n >= 1e4 ? (n / 1e3).toFixed(n >= 1e5 ? 0 : 1).replace('.0', '') + 'K'
+      : n.toLocaleString('es-MX');
+    let last = [];
+    // Si la foto de TikTok no carga, se muestra la inicial del nombre.
+    window.avFail = (img) => {
+      const span = document.createElement('span');
+      span.className = 'av';
+      span.textContent = img.dataset.i || '?';
+      img.replaceWith(span);
+    };
+
+    function render(rows) {
+      const html = [0, 1, 2].map((i) => {
+        const r = rows[i];
+        if (!r) {
+          return `<li class="r${i + 1} empty"><span class="rank">${i + 1}</span><span class="av">·</span><span class="name">${i === 0 ? esc(CFG.empty) : '—'}</span><span class="n"></span></li>`;
+        }
+        const prev = last.find((p) => p.name === r.name);
+        const cls = [`r${i + 1}`, !prev ? 'new' : ''].join(' ');
+        const bump = prev && prev.n !== r.n ? ' bump' : '';
+        const av = r.avatar
+          ? `<img class="av" src="${esc(r.avatar)}" alt="" referrerpolicy="no-referrer" data-i="${esc((r.name || '?')[0].toUpperCase())}" onerror="avFail(this)">`
+          : `<span class="av">${esc((r.name || '?')[0].toUpperCase())}</span>`;
+        return `<li class="${cls}"><span class="rank">${i + 1}</span>${av}<span class="name">${esc(r.name)}</span><span class="n${bump}">${fmt(r.n)}${CFG.icon}</span></li>`;
+      }).join('');
+      card.innerHTML = `<div class="head">${CFG.icon}${esc(CFG.title)}</div><ol>${html}</ol>`;
+      last = rows;
+    }
+
+    render([]);
+    if (params.get('preview') === '1') {
+      render(type === 'likes'
+        ? [{ name: 'Valeria ✨', n: 12840 }, { name: 'Diego', n: 7310 }, { name: 'luna_gamer', n: 2950 }]
+        : [{ name: 'Valeria ✨', n: 2999 }, { name: 'Diego', n: 450 }, { name: 'luna_gamer', n: 99 }]);
+    } else {
+      overlayConnect('top', (msg) => {
+        if (msg.type === 'hello' || msg.type === 'config') overlayBranding(msg.branding, msg.appName);
+        else if (msg.type === 'top') render(msg[type] || []);
+        else if (msg.type === 'invalid-key') card.innerHTML = '<div class="msg">Link inválido: copia de nuevo el link desde tu panel de Mafy.</div>';
+      });
+    }
+  </script>
+</body>
+</html>

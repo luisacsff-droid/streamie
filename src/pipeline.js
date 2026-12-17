@@ -7,6 +7,7 @@ const { getPlan } = require('./plans');
 const { buildAlert, buildCustomAlert, buildStickerAlert } = require('./modules/alerts');
 const tts = require('./modules/tts');
 const songs = require('./modules/songs');
+const top = require('./modules/top');
 
 // Caché corta del usuario para no leer la BD en cada mensaje de chat.
 const userCache = new Map();
@@ -116,9 +117,12 @@ async function handleEvent(userId, event) {
 
     if (event.kind === 'sticker') return await handleSticker(user, event);
 
+    if (event.kind === 'like') return top.add(userId, 'likes', event.user, event.count);
+
     if (event.kind === 'gift') {
       session.gifters.add(event.user.uniqueId);
       const total = event.gift.diamonds * event.gift.count;
+      top.add(userId, 'gifts', event.user, total);
       log(userId, { kind: 'gift', user: event.user.name, text: `${event.user.name} envió ${event.gift.count}x ${event.gift.name} (${total} 💎)` });
       if (!event.simulated) db.rememberGift(userId, event.gift).catch((err) => console.warn('[pipeline]', err.message));
       const moved = songs.onGift(user, event);
