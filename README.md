@@ -61,6 +61,7 @@ Para probar el plan Pro sin pagos: `npm run set-plan -- tu@correo.com pro`
 | `MAX_CONNECTIONS` | Tope de streamers conectados a la vez (según tu plan de Euler) | No (20) | — |
 | `GOOGLE_TTS_API_KEY` | Voces naturales (apagadas por ahora en `src/plans.js`) | No | Google Cloud → habilitar *Cloud Text-to-Speech API* → API key |
 | `YOUTUBE_API_KEY` | Buscar canciones por nombre (`!sr bad bunny`) | No; sin ella solo se aceptan links | Google Cloud → habilitar *YouTube Data API v3* → API key |
+| `TWITCH_CLIENT_ID` y `TWITCH_CLIENT_SECRET` | Alertas de follow en Twitch | No | dev.twitch.tv/console → Applications |
 | `MP_ACCESS_TOKEN` | Cobrar el plan Pro | No | Mercado Pago → Tus integraciones → Credenciales |
 | `ADMIN_EMAILS` | Cambiar planes desde `/api/admin/plan` | No | — |
 

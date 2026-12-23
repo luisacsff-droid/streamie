@@ -77,7 +77,7 @@ function buildAlert(event, settings) {
   return {
     ...base(settings),
     kind: event.kind,
-    text: render(cfg.template, { user: event.user.name }),
+    text: render(cfg.template, { user: event.user.name, count: event.count ?? '' }),
     user: event.user,
     gift: null,
   };

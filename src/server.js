@@ -15,6 +15,7 @@ const billing = require('./billing');
 const pipeline = require('./pipeline');
 const songs = require('./modules/songs');
 const top = require('./modules/top');
+const twitchAuth = require('./twitch-auth');
 const { normalizeSettings } = require('./settings');
 const media = require('./media');
 const { getPlan, PLANS, PREMIUM_VOICES } = require('./plans');
@@ -88,6 +89,9 @@ async function me(user) {
     planInfo: plan,
     plans: PLANS,
     tiktokUsername: user.tiktokUsername,
+    platform: user.platform,
+    twitchUsername: user.twitchUsername,
+    twitchAccount: { enabled: twitchAuth.enabled(), login: user.twitchLogin },
     settings: user.settings,
     overlayKey: user.overlayKey,
     overlays: overlayUrls(user),
@@ -171,6 +175,45 @@ app.put('/api/tiktok', auth, async (req, res) => {
   res.json(await me(await db.getUser(req.user.id)));
 });
 
+// Plataforma (TikTok o Twitch) y canal de Twitch. No se cambia con un LIVE conectado.
+app.put('/api/platform', auth, async (req, res) => {
+  const platform = req.body.platform === 'twitch' ? 'twitch' : 'tiktok';
+  const twitchName = req.body.twitchUsername === undefined
+    ? req.user.twitchUsername
+    : String(req.body.twitchUsername || '').trim().replace(/^[@#]/, '').toLowerCase();
+  if (twitchName && !/^[a-z0-9_]{3,25}$/.test(twitchName)) throw new HttpError(400, 'Canal de Twitch inválido.');
+  const st = live.publicStatus(req.user.id).status;
+  if (platform !== req.user.platform && st !== 'offline') {
+    throw new HttpError(409, 'Desconéctate antes de cambiar de plataforma.');
+  }
+  await db.setPlatform(req.user.id, platform, twitchName);
+  pipeline.pushConfig(req.user.id);
+  res.json(await me(await db.getUser(req.user.id)));
+});
+
+// ---------- cuenta de Twitch (para alertas de follow) ----------
+app.get('/api/twitch/login', auth, (req, res) => {
+  if (!twitchAuth.enabled()) return res.redirect('/app?twitch=off');
+  res.redirect(twitchAuth.loginUrl(req.user.id));
+});
+app.get('/api/twitch/callback', auth, async (req, res) => {
+  if (req.query.error) return res.redirect('/app?twitch=cancel');
+  try {
+    const a = await twitchAuth.finishLogin(String(req.query.state || ''), String(req.query.code || ''), req.user.id);
+    // Se aprovecha para dejar el canal correcto y el modo Twitch.
+    if (live.publicStatus(req.user.id).status === 'offline') await db.setPlatform(req.user.id, 'twitch', a.login);
+    pipeline.pushConfig(req.user.id);
+    res.redirect('/app?twitch=ok');
+  } catch (err) {
+    console.warn('[twitch] login:', err.message);
+    res.redirect('/app?twitch=error');
+  }
+});
+app.post('/api/twitch/logout', auth, async (req, res) => {
+  await twitchAuth.logout(req.user.id);
+  res.json(await me(await db.getUser(req.user.id)));
+});
+
 app.put('/api/settings', auth, async (req, res) => {
   // Mezcla lo recibido sobre lo actual y valida contra el plan.
   const merged = normalizeSettings(deepAssign(structuredClone(req.user.settings), req.body), req.user.plan);
@@ -250,7 +293,7 @@ app.post(
   auth,
   wrap(async (req, res) => {
     const kind = req.params.kind;
-    if (!['chat', 'gift', 'follow', 'share', 'like'].includes(kind)) throw new HttpError(400, 'Tipo inválido.');
+    if (!['chat', 'gift', 'follow', 'share', 'like', 'bits', 'sub', 'subgift', 'raid'].includes(kind)) throw new HttpError(400, 'Tipo inválido.');
     const name = String(req.body.user || '').trim().slice(0, 30) || pick(FAKE_NAMES);
     const event = { kind, simulated: true, user: { uniqueId: name, name, avatar: '' } };
     if (kind === 'chat') {
@@ -268,6 +311,10 @@ app.post(
       };
     }
     if (kind === 'like') event.count = 5 + crypto.randomInt(46);
+    if (kind === 'bits') event.count = [100, 500, 1000][crypto.randomInt(3)];
+    if (kind === 'sub') event.count = 1;
+    if (kind === 'subgift') event.count = 5;
+    if (kind === 'raid') event.count = 25 + crypto.randomInt(200);
     await pipeline.handleEvent(req.user.id, event);
     res.json({ ok: true });
   })

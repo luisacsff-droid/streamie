@@ -10,6 +10,11 @@ const DEFAULTS = {
     gift: { enabled: true, minDiamonds: 1, template: '{user} envió {count}x {gift}' },
     follow: { enabled: true, template: '{user} empezó a seguirte' },
     share: { enabled: true, template: '{user} compartió el LIVE' },
+    // Twitch
+    bits: { enabled: true, template: '{user} mandó {count} bits' },
+    sub: { enabled: true, template: '{user} se suscribió' },
+    subgift: { enabled: true, template: '{user} regaló {count} subs' },
+    raid: { enabled: true, template: '¡Raid de {user} con {count} personas!' },
     soundId: '', // Pro: sonido subido para todas las alertas
     imageId: '', // Pro: imagen o GIF subido para todas las alertas
   },
@@ -91,7 +96,7 @@ function normalizeSettings(raw, planId) {
   a.durationSec = clamp(a.durationSec, 2, 20);
   a.volume = clamp(a.volume, 0, 1);
   a.gift.minDiamonds = clamp(a.gift.minDiamonds, 1, 100000);
-  for (const k of ['gift', 'follow', 'share']) {
+  for (const k of ['gift', 'follow', 'share', 'bits', 'sub', 'subgift', 'raid']) {
     a[k].template = plan.alerts.customTemplates ? str(a[k].template, 120) : DEFAULTS.alerts[k].template;
   }
   a.soundId = plan.alerts.customSound ? mediaId(a.soundId) : '';

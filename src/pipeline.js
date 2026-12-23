@@ -103,6 +103,8 @@ async function handleEvent(userId, event) {
   try {
     if (event.kind === 'chat') {
       log(userId, { kind: 'chat', user: event.user.name, text: `${event.user.name}: ${event.comment}` });
+      // En Twitch no hay tap tap: el primer top cuenta mensajes de chat.
+      if (user.platform === 'twitch') top.add(userId, 'likes', event.user, 1);
       const cmd = user.settings.songs.command.toLowerCase();
       const comment = tts.normalizeCommand(event.comment);
       if (comment.toLowerCase() === cmd || comment.toLowerCase().startsWith(cmd + ' ')) {
@@ -127,6 +129,13 @@ async function handleEvent(userId, event) {
       if (!event.simulated) db.rememberGift(userId, event.gift).catch((err) => console.warn('[pipeline]', err.message));
       const moved = songs.onGift(user, event);
       if (moved) log(userId, { kind: 'song', text: moved });
+    } else if (event.kind === 'bits') {
+      session.gifters.add(event.user.uniqueId);
+      top.add(userId, 'gifts', event.user, event.count);
+      log(userId, { kind: 'gift', user: event.user.name, text: `${event.user.name} mandó ${event.count} bits` });
+    } else if (event.kind === 'sub' || event.kind === 'subgift' || event.kind === 'raid') {
+      const what = { sub: 'se suscribió', subgift: `regaló ${event.count} subs`, raid: `llegó con un raid de ${event.count}` }[event.kind];
+      log(userId, { kind: 'follow', user: event.user.name, text: `${event.user.name} ${what}` });
     } else if (event.kind === 'follow' || event.kind === 'share') {
       log(userId, { kind: event.kind, user: event.user.name, text: `${event.user.name} ${event.kind === 'follow' ? 'te siguió' : 'compartió el LIVE'}` });
     } else {
@@ -168,6 +177,7 @@ function helloFor(user) {
     songsCommand: user.settings.songs.command,
     alertsVolume: user.settings.alerts.volume,
     visualizer: user.settings.visualizer,
+    platform: user.platform || 'tiktok',
   };
 }
 

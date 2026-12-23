@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mafy · Alertas, voz y canciones para tu TikTok LIVE</title>
+  <title>Mafy · Alertas, voz y canciones para tu LIVE de TikTok y Twitch</title>
   <link rel="icon" type="image/png" href="/img/favicon.png">
   <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
   <meta property="og:image" content="/img/mafy-hold.webp">
@@ -43,6 +43,10 @@
     }
     .plan ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
     .plan li + li { margin-top: 4px; }
+    .platforms { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 0; }
+    .pf { font: 700 13px var(--body); padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); }
+    .pf.tt { color: var(--spark); border-color: var(--spark); }
+    .pf.tw { color: #c9a8ff; border-color: #9146ff; }
     .want-pro { width: 100%; margin-top: 14px; }
     /* Mafy sostiene la tarjeta de registro: la tarjeta tapa su letrero y sus manos quedan encima.
        Las medidas salen de la imagen original (1086×1448): el letrero va de x=283 a x=855 y su borde
@@ -104,11 +108,13 @@
       </div>
     <section class="hero">
 
-      <h1>Tu LIVE de TikTok, con alertas, voz y canciones.</h1>
-      <p>Escribe tu usuario de TikTok, pega un link en OBS o LIVE Studio y listo: cada regalo, follow y mensaje cobra vida en tu stream, y tus viewers piden canciones de YouTube con solo escribir su nombre.</p>
+      <h1>Tu LIVE de TikTok o Twitch, con alertas, voz y canciones.</h1>
+      <p>Escribe tu usuario de TikTok o tu canal de Twitch, pega un link en OBS o LIVE Studio y listo: cada regalo, bits, sub, follow y mensaje cobra vida en tu stream, y tus viewers piden canciones de YouTube con solo escribir su nombre.</p>
+      <p class="platforms" aria-label="Plataformas"><span class="pf tt">TikTok LIVE</span><span class="pf tw">Twitch</span></p>
 
       <div class="demo" aria-label="Ejemplos de lo que verá tu stream">
         <div><i>🌹</i><span><b>sofi.dance</b> envió 5x Rosa</span></div>
+        <div><i>💎</i><span><b>gamer_mty</b> mandó 500 bits en Twitch</span></div>
         <div><i>🗣️</i><span>“el_profe_mx dice: ¡saludos desde Monterrey!”</span></div>
         <div><i>🎵</i><span><b>carlitos99</b> pidió una canción con !sr</span></div>
       </div>
@@ -117,8 +123,9 @@
         <div class="plan">
           <h3>Free <span class="price">Gratis</span></h3>
           <ul>
-            <li>Alertas de regalos, follows y shares</li>
-            <li>Sonido propio para 5 regalos y 5 stickers</li>
+            <li>TikTok LIVE y Twitch, cambias con un botón</li>
+            <li>Alertas de regalos, follows y shares (y en Twitch: bits, subs y raids)</li>
+            <li>Sonido propio para 5 regalos y 5 stickers de TikTok</li>
             <li>Lectura del chat con la voz de tu navegador</li>
             <li>Canciones de YouTube pedidas por nombre: cola de 5, con tu aprobación</li>
             <li>20 horas de LIVE a la semana</li>
@@ -165,7 +172,7 @@
     <span>© <span id="year">2026</span> Mafy</span>
     <a href="/terminos">Términos y condiciones</a>
     <a href="/privacidad">Aviso de privacidad</a>
-    <span class="muted">Mafy no está afiliada ni respaldada por TikTok.</span>
+    <span class="muted">Mafy no está afiliada ni respaldada por TikTok ni por Twitch.</span>
   </footer>
 
   <script>

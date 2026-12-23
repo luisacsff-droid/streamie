@@ -78,17 +78,27 @@
       { path: 'alerts.durationSec', type: 'range', min: 2, max: 20, step: 1, label: 'Duración', fmt: (v) => v + ' s' },
       { path: 'alerts.volume', type: 'range', min: 0, max: 1, step: 0.05, label: 'Volumen del sonido', fmt: pct },
       { path: 'alerts.readAloud', type: 'switch', label: 'Leer la alerta en voz alta', hint: 'Usa la voz configurada en la pestaña Voz.' },
-      { group: 'Regalos' },
-      { path: 'alerts.gift.enabled', type: 'switch', label: 'Alertas de regalos' },
-      { path: 'alerts.gift.minDiamonds', type: 'number', min: 1, max: 100000, label: 'Diamantes mínimos', hint: 'Regalos menores no muestran alerta.' },
-      { path: 'alerts.gift.template', type: 'text', label: 'Texto', hint: 'Usa {user}, {count}, {gift} y {diamonds}.', lock: proLocked((p) => p.alerts.customTemplates) },
-      { group: 'Follows y compartidos' },
-      { path: 'alerts.follow.enabled', type: 'switch', label: 'Alertas de follow' },
+      { group: 'Regalos', only: 'tiktok' },
+      { path: 'alerts.gift.enabled', type: 'switch', label: 'Alertas de regalos', only: 'tiktok' },
+      { only: 'tiktok', path: 'alerts.gift.minDiamonds', type: 'number', min: 1, max: 100000, label: 'Diamantes mínimos', hint: 'Regalos menores no muestran alerta.' },
+      { only: 'tiktok', path: 'alerts.gift.template', type: 'text', label: 'Texto', hint: 'Usa {user}, {count}, {gift} y {diamonds}.', lock: proLocked((p) => p.alerts.customTemplates) },
+      { group: 'Follows y compartidos', only: 'tiktok' },
+      { group: 'Follows', only: 'twitch' },
+      { path: 'alerts.follow.enabled', type: 'switch', label: 'Alertas de follow', hint: 'En Twitch necesitas conectar tu cuenta de Twitch (arriba).' },
       { path: 'alerts.follow.template', type: 'text', label: 'Texto de follow', lock: proLocked((p) => p.alerts.customTemplates) },
-      { path: 'alerts.share.enabled', type: 'switch', label: 'Alertas al compartir' },
-      { path: 'alerts.share.template', type: 'text', label: 'Texto al compartir', lock: proLocked((p) => p.alerts.customTemplates) },
+      { only: 'tiktok', path: 'alerts.share.enabled', type: 'switch', label: 'Alertas al compartir' },
+      { only: 'tiktok', path: 'alerts.share.template', type: 'text', label: 'Texto al compartir', lock: proLocked((p) => p.alerts.customTemplates) },
+      { group: 'Twitch', only: 'twitch' },
+      { only: 'twitch', path: 'alerts.bits.enabled', type: 'switch', label: 'Alertas de bits' },
+      { only: 'twitch', path: 'alerts.bits.template', type: 'text', label: 'Texto de bits', hint: 'Usa {user} y {count}.', lock: proLocked((p) => p.alerts.customTemplates) },
+      { only: 'twitch', path: 'alerts.sub.enabled', type: 'switch', label: 'Alertas de suscripción' },
+      { only: 'twitch', path: 'alerts.sub.template', type: 'text', label: 'Texto de suscripción', lock: proLocked((p) => p.alerts.customTemplates) },
+      { only: 'twitch', path: 'alerts.subgift.enabled', type: 'switch', label: 'Alertas de subs regaladas' },
+      { only: 'twitch', path: 'alerts.subgift.template', type: 'text', label: 'Texto de subs regaladas', hint: 'Usa {user} y {count}.', lock: proLocked((p) => p.alerts.customTemplates) },
+      { only: 'twitch', path: 'alerts.raid.enabled', type: 'switch', label: 'Alertas de raid' },
+      { only: 'twitch', path: 'alerts.raid.template', type: 'text', label: 'Texto de raid', hint: 'Usa {user} y {count} (personas).', lock: proLocked((p) => p.alerts.customTemplates) },
       { group: 'Estilo propio' },
-      { path: 'alerts.soundId', type: 'media', kind: 'audio', label: 'Sonido para todas las alertas', hint: 'Para un sonido distinto por regalo usa la pestaña Regalos.', lock: proLocked((p) => p.alerts.customSound) },
+      { path: 'alerts.soundId', type: 'media', kind: 'audio', label: 'Sonido para todas las alertas', hint: 'En TikTok, para un sonido distinto por regalo usa la pestaña Regalos.', lock: proLocked((p) => p.alerts.customSound) },
       { path: 'alerts.imageId', type: 'media', kind: 'image', label: 'Imagen o GIF para todas las alertas', lock: proLocked((p) => p.alerts.customImage) },
     ],
     tts: [
@@ -154,6 +164,7 @@
     for (const container of document.querySelectorAll('[data-section]')) {
       container.innerHTML = '';
       for (const f of SCHEMA[container.dataset.section]) {
+        if (f.only && f.only !== (me.platform || 'tiktok')) continue;
         if (f.group) {
           const h = document.createElement('h3');
           h.className = 'group-title';
@@ -291,11 +302,63 @@
     if (!prev.src) prev.src = `/o/visualizer?preview=1&k=${encodeURIComponent(me.overlayKey)}`;
     prev.onload = updateVizPreview;
     $('openPlayer').href = me.overlays.player;
-    if (document.activeElement !== $('username')) $('username').value = me.tiktokUsername;
+    renderPlatform();
     const warn = $('warn');
-    warn.hidden = me.features.signing;
+    warn.hidden = me.features.signing || me.platform === 'twitch'; // la llave de EulerStream solo se usa en TikTok
     warn.textContent = 'El servidor no tiene llave de EulerStream: la conexión puede fallar. Mientras tanto usa “Probar sin estar en vivo”.';
   }
+
+  // Modo TikTok o Twitch: cambia el campo de usuario y esconde lo que solo existe en una plataforma.
+  const isTwitch = () => me.platform === 'twitch';
+  function renderPlatform() {
+    const tw = isTwitch();
+    document.body.classList.toggle('mode-twitch', tw);
+    document.querySelectorAll('.platform-switch button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.platform === me.platform)));
+    $('handleAt').textContent = tw ? 'twitch.tv/' : '@';
+    $('username').placeholder = tw ? 'tu_canal_de_twitch' : 'tu_usuario_de_tiktok';
+    $('username').setAttribute('aria-label', tw ? 'Canal de Twitch' : 'Usuario de TikTok');
+    if (document.activeElement !== $('username')) $('username').value = tw ? me.twitchUsername : me.tiktokUsername;
+    // Cuenta de Twitch (para follows)
+    const acc = me.twitchAccount || {};
+    $('twitchAccount').hidden = !tw || !acc.enabled;
+    $('twitchLoginBtn').hidden = Boolean(acc.login);
+    $('twitchLoginHint').hidden = Boolean(acc.login);
+    $('twitchLinked').hidden = !acc.login;
+    $('twitchLinkedName').textContent = acc.login || '';
+    // Si estaba abierta una pestaña que no existe en este modo, se vuelve a Overlays.
+    const open = document.querySelector('[role=tab][aria-selected=true]');
+    if (open?.dataset.only && open.dataset.only !== me.platform) {
+      document.querySelector('[data-tab=overlays]').click();
+    }
+  }
+  $('twitchLogoutBtn').addEventListener('click', async () => {
+    try {
+      me = await post('/twitch/logout');
+      renderHeader();
+      toast('Cuenta de Twitch desconectada.');
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+  {
+    const tw = new URLSearchParams(location.search).get('twitch');
+    const msg = { ok: '¡Listo! Tu cuenta de Twitch está conectada: ya salen las alertas de follow.', cancel: 'Cancelaste la conexión con Twitch.', error: 'No se pudo conectar tu cuenta de Twitch. Inténtalo otra vez.', off: 'La conexión con Twitch aún no está configurada en el servidor.' }[tw];
+    if (msg) setTimeout(() => toast(msg, tw !== 'ok'), 600);
+    if (tw) history.replaceState(null, '', location.pathname);
+  }
+  document.querySelectorAll('.platform-switch button').forEach((b) =>
+    b.addEventListener('click', async () => {
+      if (b.dataset.platform === me.platform) return;
+      try {
+        me = await api('/platform', 'PUT', { platform: b.dataset.platform });
+        renderHeader();
+        renderAllLists();
+        toast(b.dataset.platform === 'twitch' ? 'Modo Twitch activado.' : 'Modo TikTok activado.');
+      } catch (err) {
+        toast(err.message, true);
+      }
+    })
+  );
 
   const STATUS_TEXT = { offline: 'Desconectado', connecting: 'Conectando…', waiting: 'Esperando el LIVE', live: 'En vivo', error: 'Reintentando' };
   function renderStatus(s) {
@@ -306,14 +369,17 @@
     $('connectBtn').hidden = on;
     $('disconnectBtn').hidden = !on;
     $('username').disabled = on;
+    document.querySelectorAll('.platform-switch button').forEach((b) => (b.disabled = on));
   }
 
   $('connectForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const username = $('username').value.trim().replace(/^@/, '');
-    if (!username) return toast('Escribe tu usuario de TikTok.', true);
+    const username = $('username').value.trim().replace(/^[@#]/, '').replace(/^(https?:\/\/)?(www\.)?twitch\.tv\//i, '');
+    if (!username) return toast(isTwitch() ? 'Escribe tu canal de Twitch.' : 'Escribe tu usuario de TikTok.', true);
     try {
-      if (username !== me.tiktokUsername) me = await api('/tiktok', 'PUT', { username });
+      if (isTwitch()) {
+        if (username.toLowerCase() !== me.twitchUsername) me = await api('/platform', 'PUT', { platform: 'twitch', twitchUsername: username });
+      } else if (username !== me.tiktokUsername) me = await api('/tiktok', 'PUT', { username });
       renderStatus(await post('/live/start'));
     } catch (err) {
       toast(err.message, true);

@@ -28,6 +28,10 @@ const config = {
   // Song request (YouTube Data API v3)
   youtubeKey: env.YOUTUBE_API_KEY || '',
 
+  // Twitch (opcional): app de dev.twitch.tv para recibir los follows del canal.
+  twitchClientId: env.TWITCH_CLIENT_ID || '',
+  twitchClientSecret: env.TWITCH_CLIENT_SECRET || '',
+
   // Mercado Pago (opcional; sin MP_ACCESS_TOKEN el botón de pago se oculta)
   mpAccessToken: env.MP_ACCESS_TOKEN || '',
   // Opcional: clave secreta de los webhooks para comprobar la firma.

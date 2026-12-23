@@ -103,6 +103,10 @@ async function init() {
   await addColumn('founder', 'BOOLEAN NOT NULL DEFAULT false');
   await addColumn('mp_sub', 'TEXT'); // id de la suscripción en Mercado Pago
   await addColumn('pro_until', 'BIGINT'); // Pro canceló: se conserva hasta esta fecha (ms)
+  await addColumn('platform', "TEXT NOT NULL DEFAULT 'tiktok'"); // tiktok | twitch
+  await addColumn('twitch_username', "TEXT NOT NULL DEFAULT ''");
+  await addColumn('twitch_auth', "TEXT NOT NULL DEFAULT ''"); // tokens de Twitch cifrados
+  await addColumn('twitch_login', "TEXT NOT NULL DEFAULT ''"); // cuenta de Twitch conectada
 }
 
 async function addColumn(name, type) {
@@ -147,6 +151,9 @@ function hydrate(row) {
     passHash: row.pass_hash,
     plan,
     tiktokUsername: row.tiktok_username,
+    platform: row.platform === 'twitch' ? 'twitch' : 'tiktok',
+    twitchUsername: row.twitch_username || '',
+    twitchLogin: row.twitch_login || '',
     overlayKey: row.overlay_key,
     settings: normalizeSettings(row.settings, plan),
     mpSub: row.mp_sub || null,
@@ -174,6 +181,10 @@ module.exports = {
   getUserByKey: async (key) => hydrate(await one('SELECT * FROM users WHERE overlay_key = $1', [key])),
   saveSettings: (id, settings) => q('UPDATE users SET settings = $1 WHERE id = $2', [JSON.stringify(settings), id]),
   setUsername: (id, name) => q('UPDATE users SET tiktok_username = $1 WHERE id = $2', [name, id]),
+  setTwitchAuth: (id, sealed, login) => q('UPDATE users SET twitch_auth = $1, twitch_login = $2 WHERE id = $3', [sealed, login, id]),
+  getTwitchAuth: async (id) => (await one('SELECT twitch_auth FROM users WHERE id = $1', [id]))?.twitch_auth || '',
+  setPlatform: (id, platform, twitchName) =>
+    q('UPDATE users SET platform = $1, twitch_username = $2 WHERE id = $3', [platform, twitchName, id]),
   setPlan: (id, plan) => q('UPDATE users SET plan = $1, pro_until = NULL WHERE id = $2', [plan, id]),
   // Estado de la suscripción de Mercado Pago: plan, id de la suscripción y fin del periodo pagado si canceló.
   setSubscription: (id, { plan, mpSub, proUntil }) =>

@@ -37,19 +37,22 @@ const hub = require('./hub');
 const state = require('./state');
 const pipeline = require('./pipeline');
 const top = require('./modules/top');
+const twitch = require('./twitch');
+const { FollowListener } = require('./twitch-follows');
 const { getPlan } = require('./plans');
 
 const WAIT_RETRY_MS = 60_000; // revisar cada minuto si ya empezó el LIVE
 const WAIT_MAX_MS = 3 * 3600_000; // dejar de esperar tras 3 horas
 const USAGE_TICK_MS = 60_000;
 const MAX_ERROR_RETRIES = 5;
+const TWITCH_CHECK_MS = 5 * 60_000; // cada 5 minutos se revisa si el stream de Twitch sigue en vivo
 
 const lives = new Map(); // userId -> estado de conexión
 
 function publicStatus(userId) {
   const l = lives.get(userId);
   if (!l) return { status: 'offline', message: '' };
-  return { status: l.status, message: l.message, username: l.username, since: l.since, viewers: l.viewers || 0 };
+  return { status: l.status, message: l.message, username: l.username, platform: l.platform, since: l.since, viewers: l.viewers || 0 };
 }
 
 function setStatus(userId, status, message = '') {
@@ -190,6 +193,84 @@ function schedule(userId, ms) {
   l.retryTimer = setTimeout(() => attempt(userId), ms);
 }
 
+// ---------- Twitch ----------
+function wireTwitch(userId, conn) {
+  conn.on('event', (ev) => {
+    if (ev.msgId) {
+      if (isRepeatOrOld(userId, { common: { msgId: ev.msgId } })) return;
+    }
+    pipeline.handleEvent(userId, ev);
+  });
+  conn.on('disconnected', () => {
+    const l = lives.get(userId);
+    if (!l || l.stopping) return;
+    setStatus(userId, 'connecting', 'Se perdió la conexión con Twitch, reintentando…');
+    schedule(userId, 5000);
+  });
+}
+
+// Follows: solo si el streamer conectó su cuenta de Twitch (se queda abierto aunque el chat se reconecte).
+function startFollows(userId, l) {
+  if (l.follows) return;
+  const f = new FollowListener(userId);
+  l.follows = f;
+  f.on('follow', (user, msgId) => {
+    if (msgId && isRepeatOrOld(userId, { common: { msgId: 'f' + msgId } })) return;
+    pipeline.handleEvent(userId, { kind: 'follow', user });
+  });
+  f.on('ready', () => pipeline.log(userId, { kind: 'system', text: 'Alertas de follow de Twitch activadas' }));
+  f.on('warn', (m) => {
+    console.warn(`[twitch follows ${userId}]`, m);
+    pipeline.log(userId, { kind: 'system', text: 'No pude activar los follows de Twitch. Vuelve a conectar tu cuenta de Twitch en el panel.' });
+  });
+  f.on('revoked', () => pipeline.log(userId, { kind: 'system', text: 'Twitch quitó el permiso de follows. Vuelve a conectar tu cuenta.' }));
+  f.start().catch((err) => f.emit('warn', err.message));
+}
+
+async function attemptTwitch(userId, l) {
+  if (!(await twitch.isLive(l.username))) {
+    if (Date.now() - l.startedAt > WAIT_MAX_MS) return stop(userId, 'Dejé de esperar: el stream no empezó en 3 horas.');
+    setStatus(userId, 'waiting', `${l.username} no está en vivo en Twitch. Me conecto solo cuando empiece.`);
+    return schedule(userId, WAIT_RETRY_MS);
+  }
+  setStatus(userId, 'connecting', `Conectando al chat de Twitch de ${l.username}…`);
+  const conn = new twitch.TwitchChat(l.username);
+  l.conn = conn;
+  wireTwitch(userId, conn);
+  try {
+    await conn.connect();
+    if (l.stopping) return conn.disconnect();
+    l.errors = 0;
+    if (!l.everConnected) state.resetSession(userId);
+    l.everConnected = true;
+    setStatus(userId, 'live', `Conectado al stream de Twitch de ${l.username}`);
+    pipeline.log(userId, { kind: 'system', text: `Conectado al chat de Twitch de ${l.username}` });
+    startFollows(userId, l);
+    // Las horas solo cuentan mientras el stream está en vivo.
+    clearInterval(l.liveCheck);
+    l.liveCheck = setInterval(async () => {
+      if (l.stopping) return clearInterval(l.liveCheck);
+      const on = await twitch.isLive(l.username);
+      if (!on && l.status === 'live') {
+        l.offlineSince = Date.now();
+        setStatus(userId, 'waiting', 'Tu stream de Twitch está apagado. Sigo escuchando el chat y no cuento horas.');
+      } else if (on && l.status === 'waiting') {
+        l.offlineSince = 0;
+        setStatus(userId, 'live', `Conectado al stream de Twitch de ${l.username}`);
+      } else if (!on && l.offlineSince && Date.now() - l.offlineSince > WAIT_MAX_MS) {
+        stop(userId, 'Me desconecté: tu stream lleva 3 horas apagado.');
+      }
+    }, TWITCH_CHECK_MS);
+  } catch (err) {
+    if (l.stopping) return;
+    l.errors = (l.errors || 0) + 1;
+    console.warn(`[twitch ${userId}] error al conectar:`, err?.message);
+    if (l.errors > MAX_ERROR_RETRIES) return stop(userId, `No pude conectar al chat de Twitch: ${err?.message || 'error desconocido'}`);
+    setStatus(userId, 'error', `Error al conectar con Twitch (intento ${l.errors}/${MAX_ERROR_RETRIES}), reintentando…`);
+    schedule(userId, 5000 * 2 ** l.errors);
+  }
+}
+
 async function attempt(userId) {
   const l = lives.get(userId);
   if (!l || l.stopping) return;
@@ -216,6 +297,8 @@ async function attempt(userId) {
   } catch {
     /* ignorar */
   }
+
+  if (l.platform === 'twitch') return attemptTwitch(userId, l);
 
   setStatus(userId, 'connecting', `Conectando a @${l.username}…`);
   const conn = new TikTokLiveConnection(l.username, {
@@ -257,13 +340,14 @@ async function attempt(userId) {
 }
 
 async function start(user) {
-  const username = (user.tiktokUsername || '').replace(/^@/, '').trim();
-  if (!username) throw new Error('Primero guarda tu usuario de TikTok.');
+  const platform = user.platform === 'twitch' ? 'twitch' : 'tiktok';
+  const username = (platform === 'twitch' ? user.twitchUsername : user.tiktokUsername || '').replace(/^@/, '').trim();
+  if (!username) throw new Error(platform === 'twitch' ? 'Primero guarda tu canal de Twitch.' : 'Primero guarda tu usuario de TikTok.');
   if ((await remainingSeconds(user)) <= 0) throw new Error(limitMessage(user));
 
   stop(user.id, '', true);
   top.reset(user.id); // los tops empiezan de cero en cada LIVE (no al reconectarse solo)
-  const l = { username, status: 'connecting', message: '', startedAt: Date.now(), errors: 0, stopping: false };
+  const l = { username, platform, status: 'connecting', message: '', startedAt: Date.now(), errors: 0, stopping: false };
   lives.set(user.id, l);
 
   // Cuenta las horas solo mientras está conectado al LIVE.
@@ -288,6 +372,8 @@ function stop(userId, message = '', silent = false) {
   l.stopping = true;
   clearTimeout(l.retryTimer);
   clearInterval(l.usageTimer);
+  clearInterval(l.liveCheck);
+  l.follows?.stop();
   try {
     l.conn?.removeAllListeners();
     l.conn?.disconnect?.();

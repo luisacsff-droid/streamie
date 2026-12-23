@@ -5,14 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Panel · Mafy</title>
   <link rel="icon" type="image/png" href="/img/favicon.png">
-  <link rel="stylesheet" href="/styles.css?v=16">
-  <link rel="stylesheet" href="/dashboard.css?v=16">
+  <link rel="stylesheet" href="/styles.css?v=18">
+  <link rel="stylesheet" href="/dashboard.css?v=18">
 </head>
 <body>
   <header class="top">
     <div class="brand">
       <img src="/img/mafy-icon.webp" alt="" width="30" height="30">
       <span id="appName">Mafy</span>
+    </div>
+    <div class="platform-switch" role="group" aria-label="Plataforma">
+      <button type="button" data-platform="tiktok" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.6 5.8A4.3 4.3 0 0 1 15.5 3h-3.1v12.4a2.6 2.6 0 1 1-2.6-2.6c.3 0 .5 0 .8.1V9.8a5.7 5.7 0 1 0 4.9 5.6V9.1a7.4 7.4 0 0 0 4.3 1.4V7.4a4.3 4.3 0 0 1-3.2-1.6z"/></svg>TikTok</button>
+      <button type="button" data-platform="twitch" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.3 3 3 6.4v13.4h4.6V22h2.6l2.4-2.3h3.7l5-4.9V3H4.3zm15.3 11-2.9 2.8h-4.6l-2.4 2.3v-2.3H5.8V4.7h13.8V14zM16.7 8.1v4.9H15V8.1h1.7zm-4.6 0v4.9h-1.7V8.1h1.7z"/></svg>Twitch</button>
     </div>
     <div class="top-right">
       <div class="usage" title="Horas de conexión al LIVE este mes">
@@ -31,12 +35,17 @@
       <h1 id="connectTitle" class="sr-only">Conexión al LIVE</h1>
       <form id="connectForm" class="connect-form">
         <label class="handle">
-          <span class="at">@</span>
+          <span class="at" id="handleAt">@</span>
           <input id="username" name="username" placeholder="tu_usuario_de_tiktok" autocomplete="off" spellcheck="false" aria-label="Usuario de TikTok">
         </label>
         <button id="connectBtn" class="primary" type="submit">Conectar</button>
         <button id="disconnectBtn" class="ghost" type="button" hidden>Desconectar</button>
       </form>
+      <div id="twitchAccount" class="twitch-account" hidden>
+        <a id="twitchLoginBtn" class="btn-twitch" href="/api/twitch/login">Conectar mi cuenta de Twitch</a>
+        <span class="small muted" id="twitchLoginHint">Para que salgan las alertas cuando alguien te sigue.</span>
+        <span id="twitchLinked" class="small" hidden>✅ Cuenta de Twitch: <b id="twitchLinkedName"></b> · alertas de follow activas <button type="button" id="twitchLogoutBtn" class="linkish">Desconectar</button></span>
+      </div>
       <p class="status" id="status"><span class="dot" id="statusDot"></span><span id="statusText">Desconectado</span><span id="viewers" class="muted"></span></p>
       <p id="warn" class="warn small" hidden></p>
     </section>
@@ -45,8 +54,8 @@
       <nav class="tabs" role="tablist">
         <button role="tab" data-tab="overlays" aria-selected="true">Overlays</button>
         <button role="tab" data-tab="alerts" aria-selected="false">Alertas</button>
-        <button role="tab" data-tab="gifts" aria-selected="false">Regalos</button>
-        <button role="tab" data-tab="stickers" aria-selected="false">Stickers</button>
+        <button role="tab" data-tab="gifts" aria-selected="false" data-only="tiktok">Regalos</button>
+        <button role="tab" data-tab="stickers" aria-selected="false" data-only="tiktok">Stickers</button>
         <!-- Eventos: apagado por ahora. Para volver a mostrarlo, quita "hidden" aquí y en la caja "Eventos" de la derecha. -->
         <button role="tab" data-tab="events" aria-selected="false" hidden>Eventos</button>
         <button role="tab" data-tab="tts" aria-selected="false">Voz</button>
@@ -79,15 +88,15 @@
         </div>
         <div class="overlay-row">
           <div>
-            <h3>Top tap tap</h3>
-            <p class="small muted">Las 3 personas que más tap tap (me gusta) te han mandado en este LIVE.</p>
+            <h3><span data-only="tiktok">Top tap tap</span><span data-only="twitch">Top chat</span></h3>
+            <p class="small muted"><span data-only="tiktok">Las 3 personas que más tap tap (me gusta) te han mandado en este LIVE.</span><span data-only="twitch">Las 3 personas que más mensajes han escrito en tu stream.</span></p>
           </div>
           <div class="copy"><input readonly id="urlTopLikes" aria-label="Link del top de tap tap"><button data-copy="urlTopLikes" class="sm">Copiar</button></div>
         </div>
         <div class="overlay-row">
           <div>
-            <h3>Top donadores</h3>
-            <p class="small muted">Las 3 personas que más monedas te han regalado en este LIVE.</p>
+            <h3><span data-only="tiktok">Top donadores</span><span data-only="twitch">Top bits</span></h3>
+            <p class="small muted"><span data-only="tiktok">Las 3 personas que más monedas te han regalado en este LIVE.</span><span data-only="twitch">Las 3 personas que más bits te han mandado en este stream.</span></p>
           </div>
           <div class="copy"><input readonly id="urlTopGifts" aria-label="Link del top de donadores"><button data-copy="urlTopGifts" class="sm">Copiar</button></div>
         </div>
@@ -98,8 +107,9 @@
           </div>
           <p class="small muted">Los tops empiezan de cero cada vez que le das <b>Conectar</b>. Si se cae la conexión y Mafy se reconecta sola, se conservan.</p>
           <div class="row-actions">
-            <button data-test="like" class="sm">❤ Probar tap tap</button>
-            <button data-test="gift" class="sm">🎁 Probar regalo</button>
+            <button data-test="like" class="sm" data-only="tiktok">❤ Probar tap tap</button>
+            <button data-test="gift" class="sm" data-only="tiktok">🎁 Probar regalo</button>
+            <button data-test="bits" class="sm" data-only="twitch">💎 Probar bits</button>
             <button id="topReset" class="sm ghost">Reiniciar tops</button>
           </div>
         </div>
@@ -159,9 +169,13 @@
         <h2 id="testTitle">Probar sin estar en vivo</h2>
         <p class="small muted">Manda eventos falsos a tus overlays para ver cómo se ven.</p>
         <div class="test-buttons">
-          <button data-test="gift" class="sm">🎁 Regalo</button>
+          <button data-test="gift" class="sm" data-only="tiktok">🎁 Regalo</button>
           <button data-test="follow" class="sm">➕ Follow</button>
-          <button data-test="share" class="sm">↗ Compartir</button>
+          <button data-test="share" class="sm" data-only="tiktok">↗ Compartir</button>
+          <button data-test="bits" class="sm" data-only="twitch">💎 Bits</button>
+          <button data-test="sub" class="sm" data-only="twitch">⭐ Sub</button>
+          <button data-test="subgift" class="sm" data-only="twitch">🎁 Subs regaladas</button>
+          <button data-test="raid" class="sm" data-only="twitch">🚀 Raid</button>
         </div>
         <form id="chatTest" class="chat-test">
           <input name="user" placeholder="usuario" aria-label="Usuario de prueba" value="viewer_prueba">
@@ -243,6 +257,6 @@
       <button type="button" class="ghost" data-close>Cerrar</button>
     </div>
   </dialog>
-  <script src="/dashboard.js?v=16"></script>
+  <script src="/dashboard.js?v=18"></script>
 </body>
 </html>
