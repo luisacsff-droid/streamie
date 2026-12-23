@@ -361,7 +361,18 @@
   );
 
   const STATUS_TEXT = { offline: 'Desconectado', connecting: 'Conectando…', waiting: 'Esperando el LIVE', live: 'En vivo', error: 'Reintentando' };
+  const FOLLOWS_TEXT = {
+    starting: 'activando follows…',
+    on: '🟢 escuchando follows',
+    off: 'follows apagados',
+    error: '⚠ los follows fallaron: desconecta y vuelve a conectar tu cuenta',
+  };
   function renderStatus(s) {
+    if ($('followsState')) {
+      $('followsState').textContent = s.status === 'offline' || !s.follows
+        ? 'los follows se escuchan al darle Conectar'
+        : FOLLOWS_TEXT[s.follows] || '';
+    }
     $('statusDot').className = 'dot ' + s.status;
     $('statusText').textContent = s.message || STATUS_TEXT[s.status] || s.status;
     $('viewers').textContent = s.status === 'live' && s.viewers ? `· ${s.viewers} viendo` : '';

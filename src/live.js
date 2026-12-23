@@ -52,7 +52,7 @@ const lives = new Map(); // userId -> estado de conexión
 function publicStatus(userId) {
   const l = lives.get(userId);
   if (!l) return { status: 'offline', message: '' };
-  return { status: l.status, message: l.message, username: l.username, platform: l.platform, since: l.since, viewers: l.viewers || 0 };
+  return { status: l.status, message: l.message, username: l.username, platform: l.platform, follows: l.followsState || null, since: l.since, viewers: l.viewers || 0 };
 }
 
 function setStatus(userId, status, message = '') {
@@ -63,6 +63,8 @@ function setStatus(userId, status, message = '') {
   if (status === 'live') l.since = Date.now();
   hub.send(userId, { type: 'live:status', ...publicStatus(userId) }, ['dashboard']);
 }
+
+const pushStatus = (userId) => hub.send(userId, { type: 'live:status', ...publicStatus(userId) }, ['dashboard']);
 
 function activeCount() {
   let n = 0;
@@ -214,20 +216,36 @@ function startFollows(userId, l) {
   if (l.follows) return;
   const f = new FollowListener(userId);
   l.follows = f;
+  const setF = (state, text) => {
+    l.followsState = state;
+    pushStatus(userId);
+    if (text) pipeline.log(userId, { kind: 'system', text });
+  };
+  setF('starting');
   f.on('follow', (user, msgId) => {
     if (msgId && isRepeatOrOld(userId, { common: { msgId: 'f' + msgId } })) return;
     pipeline.handleEvent(userId, { kind: 'follow', user });
   });
-  f.on('ready', () => pipeline.log(userId, { kind: 'system', text: 'Alertas de follow de Twitch activadas' }));
+  f.on('ready', (login) => {
+    const mismatch = login && login !== l.username;
+    setF('on', mismatch
+      ? `Ojo: tu cuenta de Twitch conectada es ${login}, pero el canal es ${l.username}. Los follows que salen son los de ${login}.`
+      : 'Alertas de follow de Twitch activadas');
+  });
   f.on('warn', (m) => {
     console.warn(`[twitch follows ${userId}]`, m);
-    pipeline.log(userId, { kind: 'system', text: 'No pude activar los follows de Twitch. Vuelve a conectar tu cuenta de Twitch en el panel.' });
+    setF('error', `No pude activar los follows de Twitch (${String(m).slice(0, 80)}). Desconecta y vuelve a conectar tu cuenta de Twitch.`);
   });
-  f.on('revoked', () => pipeline.log(userId, { kind: 'system', text: 'Twitch quitó el permiso de follows. Vuelve a conectar tu cuenta.' }));
-  f.start().catch((err) => f.emit('warn', err.message));
+  f.on('revoked', () => setF('error', 'Twitch quitó el permiso de follows. Vuelve a conectar tu cuenta.'));
+  f.start()
+    .then((ok) => {
+      if (!ok) setF('off', 'Tu cuenta de Twitch no está conectada: no saldrán alertas de follow. Usa el botón morado “Conectar mi cuenta de Twitch”.');
+    })
+    .catch((err) => f.emit('warn', err.message));
 }
 
 async function attemptTwitch(userId, l) {
+  startFollows(userId, l);
   if (!(await twitch.isLive(l.username))) {
     if (Date.now() - l.startedAt > WAIT_MAX_MS) return stop(userId, 'Dejé de esperar: el stream no empezó en 3 horas.');
     setStatus(userId, 'waiting', `${l.username} no está en vivo en Twitch. Me conecto solo cuando empiece.`);
@@ -245,7 +263,6 @@ async function attemptTwitch(userId, l) {
     l.everConnected = true;
     setStatus(userId, 'live', `Conectado al stream de Twitch de ${l.username}`);
     pipeline.log(userId, { kind: 'system', text: `Conectado al chat de Twitch de ${l.username}` });
-    startFollows(userId, l);
     // Las horas solo cuentan mientras el stream está en vivo.
     clearInterval(l.liveCheck);
     l.liveCheck = setInterval(async () => {

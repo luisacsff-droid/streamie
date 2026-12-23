@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Panel · Mafy</title>
   <link rel="icon" type="image/png" href="/img/favicon.png">
-  <link rel="stylesheet" href="/styles.css?v=18">
-  <link rel="stylesheet" href="/dashboard.css?v=18">
+  <link rel="stylesheet" href="/styles.css?v=19">
+  <link rel="stylesheet" href="/dashboard.css?v=19">
 </head>
 <body>
   <header class="top">
@@ -44,7 +44,7 @@
       <div id="twitchAccount" class="twitch-account" hidden>
         <a id="twitchLoginBtn" class="btn-twitch" href="/api/twitch/login">Conectar mi cuenta de Twitch</a>
         <span class="small muted" id="twitchLoginHint">Para que salgan las alertas cuando alguien te sigue.</span>
-        <span id="twitchLinked" class="small" hidden>✅ Cuenta de Twitch: <b id="twitchLinkedName"></b> · alertas de follow activas <button type="button" id="twitchLogoutBtn" class="linkish">Desconectar</button></span>
+        <span id="twitchLinked" class="small" hidden>✅ Cuenta de Twitch: <b id="twitchLinkedName"></b> · <span id="followsState">los follows se escuchan al darle Conectar</span> <button type="button" id="twitchLogoutBtn" class="linkish">Desconectar</button></span>
       </div>
       <p class="status" id="status"><span class="dot" id="statusDot"></span><span id="statusText">Desconectado</span><span id="viewers" class="muted"></span></p>
       <p id="warn" class="warn small" hidden></p>
@@ -257,6 +257,6 @@
       <button type="button" class="ghost" data-close>Cerrar</button>
     </div>
   </dialog>
-  <script src="/dashboard.js?v=18"></script>
+  <script src="/dashboard.js?v=19"></script>
 </body>
 </html>
