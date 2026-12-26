@@ -44,6 +44,8 @@ const DEFAULTS = {
     mode: 'all', // all | command | gifters
     command: '!tts',
     readUsername: true,
+    readEmojis: false, // los emojis se quitan antes de leer (la voz tarda describiéndolos)
+    readMentions: false, // "@usuario" dentro del mensaje no se lee
     voice: 'browser', // 'browser' (gratis, la elige el reproductor) o id de voz premium
     rate: 1,
     volume: 1,
@@ -158,6 +160,9 @@ function normalizeSettings(raw, planId) {
   const t = s.tts;
   if (!plan.tts.modes.includes(t.mode)) t.mode = 'all';
   t.command = str(t.command, 20).trim() || '!tts';
+  t.readUsername = t.readUsername !== false;
+  t.readEmojis = t.readEmojis === true;
+  t.readMentions = t.readMentions === true;
   t.rate = clamp(t.rate, 0.5, 2);
   t.volume = clamp(t.volume, 0, 1);
   t.maxChars = clamp(t.maxChars, 10, plan.tts.maxChars);
